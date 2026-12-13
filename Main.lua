@@ -901,13 +901,41 @@ local function choiceRow(self, flag, o, multi)
 	})
 	connect(field.MouseEnter, function() if not el.Disabled then field.BackgroundColor3 = ink.hover end end)
 	connect(field.MouseLeave, function() field.BackgroundColor3 = ink.raised end)
-	connect(field.MouseButton1Click, function()
+connect(field.MouseButton1Click, function()
 		if el.Disabled then return end
 		if Library._popupOwner == field then Library:_closePopup() return end
-		local h = 12 + n * 21 + math.max(n - 1, 0) * 3
+		local rowH = 21
+		local gapH = 3
+		local padV = 6
+		local fullH = padV * 2 + n * rowH + math.max(n - 1, 0) * gapH
+		local maxPopupH = 210
+		local isScrollable = fullH > maxPopupH
+		local h = isScrollable and maxPopupH or fullH
+
 		Library:_openPopup(field, fieldW, h, "left", function(pop)
-			padding(6, 6, 6, 6).Parent = pop
-			list(3).Parent = pop
+			local listParent = pop
+			if isScrollable then
+				local scroll = new("ScrollingFrame", {
+					Name = "DropdownScroll",
+					BackgroundTransparency = 1,
+					BorderSizePixel = 0,
+					Size = UDim2.new(1, -4, 1, -padV * 2),
+					Position = UDim2.fromOffset(0, padV),
+					CanvasSize = UDim2.new(0, 0, 0, n * rowH + math.max(n - 1, 0) * gapH),
+					ScrollBarThickness = 3,
+					ScrollBarImageColor3 = ink.edge,
+					ScrollingDirection = Enum.ScrollingDirection.Y,
+					ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
+					Parent = pop,
+				})
+				padding(6, 0, 4, 0).Parent = scroll
+				list(gapH).Parent = scroll
+				listParent = scroll
+			else
+				padding(padV, padV, padV, padV).Parent = pop
+				list(gapH).Parent = pop
+			end
+
 			local buttons = {}
 			local function refreshAll()
 				for i, b in ipairs(buttons) do
@@ -917,15 +945,25 @@ local function choiceRow(self, flag, o, multi)
 					b.BackgroundTransparency = selected and 0 or 1
 				end
 			end
+
 			for i, name in ipairs(items) do
 				local b = new("TextButton", {
-					Text = "", AutoButtonColor = false, BackgroundColor3 = ink.raised, BackgroundTransparency = 1,
-					Size = UDim2.new(1, 0, 0, 21), LayoutOrder = i, Parent = pop,
+					Text = "",
+					AutoButtonColor = false,
+					BackgroundColor3 = ink.raised,
+					BackgroundTransparency = 1,
+					Size = UDim2.new(1, 0, 0, rowH),
+					LayoutOrder = i,
+					Parent = listParent,
 				}, { corner(6) })
-				text(b, name, { Pos = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -8, 1, 0) })
+				text(b, name, {
+					Pos = UDim2.fromOffset(8, 0),
+					Size = UDim2.new(1, -8, 1, 0),
+					Truncate = Enum.TextTruncate.AtEnd,
+				})
 				buttons[i] = b
 				connect(b.MouseEnter, function() b.BackgroundTransparency = 0 b.BackgroundColor3 = ink.hover end)
-				connect(b.MouseLeave, function() b.BackgroundColor3 = ink.raised refreshAll() end)
+				connect(b.MouseLeave, function() b.BackgroundTransparency = 1 b.BackgroundColor3 = ink.raised refreshAll() end)
 				connect(b.MouseButton1Click, function()
 					if multi then
 						el:Set(bit32.bxor(Library.Flags[flag], bit32.lshift(1, i - 1)))
