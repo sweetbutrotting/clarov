@@ -2079,6 +2079,112 @@ function Library:Unload()
 	if self.Gui then self.Gui:Destroy() end
 	if genv.__MenuLib == self then genv.__MenuLib = nil end
 end
+---------------------------------------------------------------------------------------------------
+-- Dropdown / Multi Refresh Patch (paste before `return Library` at the end of Main.lua)
+---------------------------------------------------------------------------------------------------
+do
+	local function setChoicePreviewText(el, newItems, value, multi)
+		local row = el and el.Row
+		if not row then return end
+		local textValue
+		if not multi then
+			textValue = (newItems and newItems[value]) or "None"
+		else
+			local parts = {}
+			for i, name in ipairs(newItems or {}) do
+				if bit32.band(value, bit32.lshift(1, i - 1)) ~= 0 then
+					table.insert(parts, name)
+				end
+			end
+			textValue = #parts > 0 and table.concat(parts, ", ") or "None"
+		end
+		for _, desc in ipairs(row:GetDescendants()) do
+			if desc:IsA("TextButton") and desc.Size.X.Offset >= 100 then
+				local lbl = desc:FindFirstChildOfClass("TextLabel")
+				if lbl then
+					lbl.Text = textValue
+					break
+				end
+			end
+		end
+	end
+
+	local oldChoiceRow = Container.AddDropdown
+	local oldMultiRow = Container.AddMulti
+
+	local function patchChoiceMethod(methodName, isMulti)
+		local orig = Container[methodName]
+		if type(orig) ~= "function" then return end
+
+		Container[methodName] = function(self, flag, o)
+			local opts = o or {}
+			local el = orig(self, flag, opts)
+
+			function el:Refresh(newItems, keepSelection)
+				assert(type(newItems) == "table", "Dropdown Refresh requires a table of items")
+				local count = #newItems
+				local prevItems = self.Items or {}
+				local curVal = Library.Flags[self.Flag]
+				local nextVal
+
+				if not isMulti then
+					nextVal = (count > 0) and 1 or 0
+					if keepSelection and type(curVal) == "number" and prevItems[curVal] then
+						local prevName = prevItems[curVal]
+						for i, name in ipairs(newItems) do
+							if name == prevName then
+								nextVal = i
+								break
+							end
+						end
+					end
+					self.Normalize = function(v)
+						if type(v) ~= "number" or v % 1 ~= 0 then return false end
+						if count == 0 then return v == 0, 0 end
+						if v < 1 or v > count then return false end
+						return true, v
+					end
+					self.Validate = self.Normalize
+				else
+					nextVal = 0
+					if keepSelection and type(curVal) == "number" and curVal > 0 then
+						for oldIdx, name in ipairs(prevItems) do
+							if bit32.band(curVal, bit32.lshift(1, oldIdx - 1)) ~= 0 then
+								for newIdx, newName in ipairs(newItems) do
+									if newName == name then
+										nextVal = bit32.bor(nextVal, bit32.lshift(1, newIdx - 1))
+									end
+								end
+							end
+						end
+					end
+					local maxMask = 2 ^ count
+					self.Normalize = function(v)
+						if type(v) ~= "number" or v % 1 ~= 0 then return false end
+						if v < 0 or v >= maxMask then return false end
+						return true, v
+					end
+					self.Validate = self.Normalize
+				end
+
+				self.Items = newItems
+				Library.Flags[self.Flag] = nextVal
+				setChoicePreviewText(self, newItems, nextVal, isMulti)
+
+				for _, fn in ipairs(self.Callbacks) do
+					task.spawn(fn, nextVal)
+				end
+				Library:_changed(self.Flag)
+				return nextVal
+			end
+
+			return el
+		end
+	end
+
+	patchChoiceMethod("AddDropdown", false)
+	patchChoiceMethod("AddMulti", true)
+end
 
 genv.__MenuLib = Library
 return Library
