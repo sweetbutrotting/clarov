@@ -1,4 +1,4 @@
-local URL = "https://raw.githubusercontent.com/<ten-tai-khoan>/<ten-repo>/main/ClarovUI.lua"
+local URL = "https://raw.githubusercontent.com/sweetbutrotting/clarov/refs/heads/main/Main.lua"
 local okFetch, source = pcall(game.HttpGet, game, URL)
 assert(okFetch and type(source) == "string" and #source > 0, "Failed to fetch ClarovUI.lua")
 
